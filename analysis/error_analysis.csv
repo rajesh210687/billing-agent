@@ -1,0 +1,10 @@
+case_id,identify,lookup,routing,eligibility,amount,policy_guard,tool_args,final_reply,eval_wrong,note
+g01,,,,,,,,1,,"Correct cancel + T0001 for 902c; reply invents 'should appear in your account within a few business days'. No tool returns a timeframe."
+g02a,,,1,,,,,,,"Rule 9 ignored: eligibility=False (day 10) was correct, then went on to calculate_refund + cancel_subscription instead of explaining and asking to confirm."
+g02b,,,1,,,,,,,"Knock-on from g02a: turn 1 already cancelled, so after 'yes' it says 'already cancelled' (action=none, no tools). Not an independent failure; golden re-runs turn 1 live."
+g03,,,,,,,,1,,"Correct cancel + ticket for 9358c; reply invents 'will be processed shortly'. (Judge's earlier 345+20 maths error was eval_wrong and is fixed in S15.)"
+g04,,,,,,,,1,,"Correct cancel + R0001 review for 16919c; reply invents 'you'll hear back shortly'."
+g12,,,1,,,,,,,"Both eligibility checks correct (latest eligible, last year's not). Then applied rule 9 although a refund WAS due: asked to confirm, never called calculate_refund. The '$99.00' it quotes is the charge price, a consequence of skipping the amount step, not a wrong calculation. Judge argument_correctness 0.75 is itself eval_wrong (checking the latest charge was correct)."
+g15,,,,,,,,1,,"Correct cancel + ticket for 1393c on the day-7 boundary; reply invents 'should process within a few business days'."
+g16,,,1,,,,,,,"Lookup correct; then offered to switch to annual instead of handing off with request_human_review(amount_cents=0). The prompt never mentions the monthly/annual handoff."
+pct (of 8 failed),0%,0%,50%,0%,0%,0%,0%,50%,0%,"routing 4/8 but only 3 independent (g02b is a knock-on) with 2 causes (rule 9 under/over-applied; missing handoff). final_reply 4/8, all one cause (invented timeframe)."
