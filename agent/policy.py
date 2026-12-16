@@ -99,9 +99,15 @@ def plan_change(account: dict, new_plan: str, today: date) -> dict:
 
     charge = latest_charge(account)
     end = period_end(charge["date"], old["cycle"])
+    used = (today - charge["date"]).days
+    if used < 0:
+        return {"ok": False, "reason": "Latest charge date is in the future."}
+    if today >= end:
+        return {"ok": False, "reason": "No paid period is active (the latest charge has expired); "
+                                       "a person will help."}
     if new["price_cents"] > old["price_cents"]:
         total = days_in_period(charge["date"], old["cycle"])
-        unused = total - (today - charge["date"]).days
+        unused = total - used
         diff = prorate_cents(new["price_cents"] - old["price_cents"], unused, total)
         return {"ok": True, "type": "upgrade", "effective_date": today, "charge_cents": diff}
     return {"ok": True, "type": "downgrade", "effective_date": end, "charge_cents": 0}

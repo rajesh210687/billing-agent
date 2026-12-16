@@ -76,3 +76,14 @@ def test_downgrade_is_at_renewal_no_charge():
 def test_rounding_is_half_up():
     assert policy.prorate_cents(1, 1, 2) == 1  # 0.5 cent rounds up
 
+
+
+def test_upgrade_rejected_when_period_expired():
+    a = acct("basic_monthly", date(2026, 10, 1))  # period ended 1 Nov
+    r = policy.plan_change(a, "premium_monthly", TODAY)
+    assert not r["ok"] and "expired" in r["reason"]
+
+
+def test_upgrade_rejected_when_charge_in_future():
+    a = acct("basic_monthly", date(2026, 12, 20))
+    assert not policy.plan_change(a, "premium_monthly", TODAY)["ok"]

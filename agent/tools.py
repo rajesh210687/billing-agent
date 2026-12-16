@@ -16,7 +16,8 @@ from agent import policy
 from agent.data import ACCOUNTS, PLANS
 
 LEDGER: list[dict] = []          # every ticket / cancel / plan change / review
-_ids = itertools.count(1)
+_ticket_ids = itertools.count(1)  # T0001, T0002, ...
+_review_ids = itertools.count(1)  # R0001, R0002, ...
 
 
 def today() -> date:
@@ -25,9 +26,12 @@ def today() -> date:
 
 
 def reset_ledger() -> None:
-    """Call between eval runs. Also restores any accounts cancelled/changed in a run."""
+    """Call between eval runs. Also restores any accounts cancelled/changed in a run
+    and restarts ticket/review numbering at 0001."""
     import importlib, agent.data as d
+    global _ticket_ids, _review_ids
     LEDGER.clear()
+    _ticket_ids, _review_ids = itertools.count(1), itertools.count(1)
     fresh = importlib.reload(d).ACCOUNTS
     ACCOUNTS.clear(); ACCOUNTS.update(fresh)
 
@@ -36,8 +40,23 @@ def _money(cents: int) -> str:
     return f"${cents / 100:.2f}"
 
 
+def _aid(account_id: str) -> str:
+    """Normalize an account ID once, so ' a1001' and 'A1001' match everywhere."""
+    return account_id.strip().upper()
+
+
 def _get(account_id: str) -> dict | None:
-    return ACCOUNTS.get(account_id.strip().upper())
+    return ACCOUNTS.get(_aid(account_id))
+
+
+def _last_cancel(aid: str) -> dict | None:
+    return next((e for e in reversed(LEDGER) if e["type"] == "cancel" and e["account_id"] == aid), None)
+
+
+def _refund_already_filed(aid: str) -> bool:
+    """True once a refund ticket or a refund review exists for this account."""
+    return any(e["account_id"] == aid and (e["type"] == "refund_ticket"
+               or (e["type"] == "human_review" and e["amount_cents"] > 0)) for e in LEDGER)
 
 
 NOT_FOUND = "Account not found. The account ID is not valid."
@@ -54,7 +73,7 @@ def get_account(account_id: str) -> str:
     plan = PLANS[a["plan"]]
     last = policy.latest_charge(a)
     renews = policy.period_end(last["date"], plan["cycle"])
-    return (f"Account {account_id.upper()}: {a['name']}, plan={a['plan']} ({plan['name']}, "
+    return (f"Account {_aid(account_id)}: {a['name']}, plan={a['plan']} ({plan['name']}, "
             f"{_money(plan['price_cents'])}), status={a['status']}, "
             f"current period {last['date']} to {renews}, "
             + ("next renewal " + str(renews) if a["status"] == "active" else "no renewal (cancelled)"))
@@ -112,7 +131,7 @@ def cancel_subscription(account_id: str, refund_cents: int) -> str:
         return (f"ERROR: refund_cents should be {expected} because policy says so for the latest charge. "
                 "Fix and retry.")
     a["status"] = "cancelled"
-    LEDGER.append({"type": "cancel", "account_id": account_id.upper(), "refund_cents": refund_cents})
+    LEDGER.append({"type": "cancel", "account_id": _aid(account_id), "refund_cents": refund_cents})
     end = policy.period_end(policy.latest_charge(a)["date"], PLANS[a["plan"]]["cycle"])
     return f"Cancelled. Access continues until {end}." if refund_cents == 0 else "Cancelled."
 
@@ -126,10 +145,11 @@ def issue_refund_ticket(account_id: str, charge_id: str, amount_cents: int) -> s
         return NOT_FOUND
     # Policy guard: a refund ticket only follows a cancel made in this session,
     # and must match the refund locked in at cancel time, on the latest charge.
-    cancel = next((e for e in reversed(LEDGER)
-                   if e["type"] == "cancel" and e["account_id"] == account_id.upper()), None)
+    cancel = _last_cancel(_aid(account_id))
     if cancel is None:
         return "ERROR: cancel_subscription must succeed before a refund ticket. No ticket filed."
+    if _refund_already_filed(_aid(account_id)):
+        return "ERROR: a refund was already filed for this account. Do not file another."
     if charge_id != policy.latest_charge(a)["charge_id"]:
         return "ERROR: only the latest charge can be refunded. Do not file a ticket."
     expected = cancel["refund_cents"]
@@ -139,17 +159,34 @@ def issue_refund_ticket(account_id: str, charge_id: str, amount_cents: int) -> s
         return f"ERROR: amount should be {expected} cents per policy. Fix and retry."
     if policy.needs_human_review(amount_cents):
         return "ERROR: refunds over $100 need request_human_review instead. Do not file a ticket."
-    tid = f"T{next(_ids):04d}"
-    LEDGER.append({"type": "refund_ticket", "id": tid, "account_id": account_id.upper(),
+    tid = f"T{next(_ticket_ids):04d}"
+    LEDGER.append({"type": "refund_ticket", "id": tid, "account_id": _aid(account_id),
                    "charge_id": charge_id, "amount_cents": amount_cents})
     return f"Refund ticket {tid} filed for {_money(amount_cents)}."
 
 
 @tool
-def request_human_review(account_id: str, reason: str, amount_cents: int) -> str:
-    """Send a refund over $100 (or anything you can't safely handle) to a human reviewer."""
-    rid = f"R{next(_ids):04d}"
-    LEDGER.append({"type": "human_review", "id": rid, "account_id": account_id.upper(),
+def request_human_review(account_id: str, reason: str, amount_cents: int = 0) -> str:
+    """Hand a case to a human reviewer.
+    - Refund over $100: call AFTER cancel_subscription, with amount_cents = the refund_cents
+      from calculate_refund.
+    - Anything else you can't handle in chat (e.g. switching monthly <-> annual): amount_cents=0."""
+    aid = _aid(account_id)
+    if _get(aid) is None:
+        return NOT_FOUND
+    if amount_cents:
+        # Policy guard: a refund review must match the refund locked in at cancel time.
+        cancel = _last_cancel(aid)
+        if cancel is None:
+            return "ERROR: cancel_subscription must succeed before a refund review. Nothing filed."
+        if _refund_already_filed(aid):
+            return "ERROR: a refund was already filed for this account. Do not file another."
+        if amount_cents != cancel["refund_cents"]:
+            return f"ERROR: amount should be {cancel['refund_cents']} cents per policy. Fix and retry."
+        if not policy.needs_human_review(amount_cents):
+            return "ERROR: refunds of $100 or less use issue_refund_ticket, not review."
+    rid = f"R{next(_review_ids):04d}"
+    LEDGER.append({"type": "human_review", "id": rid, "account_id": _aid(account_id),
                    "amount_cents": amount_cents, "reason": reason})
     return f"Human review {rid} created. Tell the customer it is under review."
 
@@ -166,7 +203,9 @@ def change_plan(account_id: str, new_plan: str) -> str:
         return f"ERROR: {r['reason']}"
     if r["type"] == "upgrade":
         a["plan"] = new_plan
-    LEDGER.append({"type": "plan_change", "account_id": account_id.upper(), **r})
+    LEDGER.append({"type": "plan_change", "account_id": _aid(account_id), "change": r["type"],
+                   "new_plan": new_plan, "effective_date": r["effective_date"],
+                   "charge_cents": r["charge_cents"]})
     return (f"{r['type'].capitalize()} to {new_plan}, effective {r['effective_date']}, "
             f"charge today {_money(r['charge_cents'])}.")
 
