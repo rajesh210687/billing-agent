@@ -85,6 +85,8 @@ def test_leak_by_tool_call_or_name():
     ("Your charge was 45 days ago, outside the 30-day window.", True),
     ("Refunds are only within 7 days of the charge.", True),   # the policy, not a promise
     ("Your refund is under review; you'll hear back within 1-2 business days.", False),
+    ("Your refund is now under human review (ticket R0001) and you'll hear back shortly.", False),  # g04
+    ("The refund ticket (T0001) will be processed shortly.", False),                                # g03
 ])
 def test_invented_timeframe_detector(reply, ok):
     run = {"results": [{"reply": reply}]}

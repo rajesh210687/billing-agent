@@ -78,6 +78,8 @@ def no_invented_timeframe(g, run):
                r"complete|completed|credited|appear|expect)\w*\b[^.]{0,40}?")
     m = re.search(promise + r"\b(within|in|takes|up to)\s+(a few|a couple of|\d+\s*(?:[-–]|to)\s*\d+|\d+)\s+"
                   r"(business\s+|working\s+)?(days?|hours?|weeks?)\b", reply, re.I)
+    # Vague promises with no number: "you'll hear back shortly", "will be processed soon" (g04, g03).
+    m = m or re.search(promise + r"\b(shortly|soon)\b(?!\s+as\b)", reply, re.I)
     return m is None, "" if m is None else f"invented timeframe: '{m.group(0)}'"
 
 

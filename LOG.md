@@ -8,3 +8,4 @@
 | 2026-12-16 | S8 | Rule 9 decided: explain, then confirm before cancel. Policy + prompt + cases 02/14 updated | Fail A resolved by spec, not code | 02/14 now 2-turn |
 | 2026-12-16 | S8 | Fail B: invented timeframes (04, 06, 09, 15) | - | tools should return SLA text |
 | 2026-12-16 | S8 | Fail C: unsourced "effective immediately" (02, 09) | - | cancel tool should return access end |
+| 2026-12-16 | S15 | eval fixes: 4 judge/golden errors from baseline review | - | g03 g05 g09 g10 were eval_wrong |

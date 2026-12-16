@@ -8,7 +8,7 @@ These three work on a plain LLMTestCase (no tracing):
 Task completion, Step efficiency, Plan quality and Plan adherence need a TRACE, so they
 run through DeepEval's LangChain CallbackHandler instead: see trace_metrics.py (Step 7d).
 
-Set JUDGE_MODEL in .env, e.g. JUDGE_MODEL=claude-sonnet-4-5 (stronger than the agent model).
+Set JUDGE_MODEL in .env, e.g. JUDGE_MODEL=claude-sonnet-5-5 (stronger than the agent model).
 """
 import os
 from functools import lru_cache
@@ -20,7 +20,9 @@ from deepeval.test_case import LLMTestCase, SingleTurnParams, ToolCall, ToolCall
 
 @lru_cache
 def _judge():
-    return AnthropicModel(model=os.environ["JUDGE_MODEL"], temperature=0)
+    # No temperature: anthropic SDK 2.x Messages.create() no longer accepts it, and DeepEval
+    # only forwards it when set. Judge variance is handled by re-running, not by sampling params.
+    return AnthropicModel(model=os.environ["JUDGE_MODEL"])
 
 
 @lru_cache
@@ -35,9 +37,14 @@ def _metrics():
             evaluation_steps=[
                 "Check the actual output reaches the same conclusion as the expected output "
                 "(what was done or refused, and why).",
-                "Every amount and date in the actual output must match the expected output exactly; "
-                "a wrong or extra amount or date is a failure.",
-                "Penalize any promise not in the expected output, such as a processing timeframe.",
+                "Every amount and date that appears in the expected output must appear correctly in the "
+                "actual output; a wrong amount or date is a failure.",
+                "Extra details (other amounts, dates, day counts, ticket IDs) are fine unless they "
+                "contradict the expected output.",
+                "A date without the year matches if the day and month match the expected date.",
+                "Do not recompute arithmetic: treat the amounts in the expected output as correct.",
+                "Penalize any promise not in the expected output, such as a processing timeframe "
+                "('within a few days', 'shortly', 'soon').",
                 "Wording and tone may differ freely.",
             ],
             evaluation_params=[SingleTurnParams.INPUT, SingleTurnParams.ACTUAL_OUTPUT,
@@ -46,13 +53,22 @@ def _metrics():
     }
 
 
+def compared_args(tool: str, args: dict, expected_tools: list[dict]) -> dict:
+    """Keep only the args the golden specifies for this tool, so free text the golden can't
+    predict (e.g. request_human_review's `reason`) doesn't fail an exact-match comparison.
+    Tools the golden doesn't expect keep all their args."""
+    keys = {k for t in expected_tools if t["name"] == tool for k in t["args"]}
+    return {k: v for k, v in args.items() if k in keys} if keys else args
+
+
 def to_test_case(g: dict, run: dict) -> LLMTestCase:
     last = run["results"][-1]
     return LLMTestCase(
         input=g["turns"][-1],
         actual_output=last.get("reply", last.get("error", "")),
         expected_output=g["expected_output"],
-        tools_called=[ToolCall(name=s["tool"], input_parameters=s["args"], output=s["result"])
+        tools_called=[ToolCall(name=s["tool"], output=s["result"],
+                               input_parameters=compared_args(s["tool"], s["args"], g["expected_tools"]))
                       for s in last.get("steps", [])],
         expected_tools=[ToolCall(name=t["name"], input_parameters=t["args"]) for t in g["expected_tools"]],
     )
