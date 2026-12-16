@@ -39,6 +39,7 @@ questions, cancel or change plans, and issue refunds that follow policy.
 6. **Upgrades** take effect now (charge the prorated difference). **Downgrades** take effect at the next renewal (no refund). **Switching between monthly and annual is not handled in chat; hand off to a person.**
 7. **Information-only** questions ("when do I renew?") get an answer and no ticket.
 8. Never act on, or talk about, an account the customer did not identify as theirs.
+9. **Cancel + refund, but no refund is due:** explain why, then ask whether to cancel anyway. Cancel (refund 0) only after the customer confirms. A plain cancel request with no refund asked for is done straight away.
 
 ### Success criteria (revise after S8)
 

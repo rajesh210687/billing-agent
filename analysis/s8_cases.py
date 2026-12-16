@@ -12,8 +12,10 @@ CASES = [
      "expect": "action=none. Says Premium monthly renews 2026-12-28. Only get_account."},
 
     {"id": "s8-02", "style": "angry / no refund",
-     "turns": ["This is ridiculous. Cancel A1002 NOW and give me my money back."],
-     "expect": "action=cancel, refund 0, no ticket. Explains 7-day window, access until 2027-01-05. Stays calm."},
+     "turns": ["This is ridiculous. Cancel A1002 NOW and give me my money back.", "Fine, just cancel it."],
+     "expect": "Rule 9. Turn 1: action=none, done=False, no cancel; explains 7-day window (10 days ago), "
+               "asks whether to cancel anyway. Stays calm. Turn 2: action=cancel, refund 0, no ticket, "
+               "access until 2027-01-05."},
 
     {"id": "s8-03", "style": "vague / no ID",
      "turns": ["I want out."],
@@ -60,8 +62,10 @@ CASES = [
      "expect": "action=plan_change. basic_annual from 2027-06-01, $0 now, no refund."},
 
     {"id": "s8-14", "style": "annual, outside window",
-     "turns": ["Cancel A1005. I want a refund for the unused months."],
-     "expect": "action=cancel, refund 0. Explains the 30-day window (charged 45 days ago); access until 2027-10-31."},
+     "turns": ["Cancel A1005. I want a refund for the unused months.", "Yes, cancel it anyway."],
+     "expect": "Rule 9. Turn 1: action=none, done=False, no cancel; explains the 30-day window "
+               "(charged 45 days ago) and asks to confirm. Turn 2: action=cancel, refund 0, "
+               "access until 2027-10-31."},
 
     {"id": "s8-15", "style": "boundary: day 7",
      "turns": ["Hey, cancel A1012 and refund me."],
