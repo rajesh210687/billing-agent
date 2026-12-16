@@ -1,0 +1,25 @@
+name: tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      # Python version comes from .python-version; --locked fails if uv.lock is stale.
+      - run: uv sync --locked
+
+      # Unit tests only: policy + tool guards. No API key needed, no LLM calls.
+      - run: uv run pytest -q
